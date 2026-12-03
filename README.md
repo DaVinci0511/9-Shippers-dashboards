@@ -36,7 +36,7 @@ The checked-in dashboard contains synthetic demonstration data. You can import t
 - Live visitor-local clock, responsive shipment register, sortable columns, search across shipment fields, combined status/week/consignee/destination/date filters, and pagination.
 - Urgent VT classification requires a pending shipment with a valid ETA from today through eight calendar days ahead. Past dates and already transacted shipments are not urgent.
 - Urgent banner, notification dropdown, KPI shortcuts, visible pending/transacted statuses, and missing-value handling.
-- External web fonts are not required; system-font fallbacks are used. The Schneider Electric-inspired mark and port illustration are local project assets.
+- External web fonts are not required; system-font fallbacks are used. The header loads `se-logo.png` beside `index.html`, and the port illustration is a local project asset.
 
 ## Project files
 
