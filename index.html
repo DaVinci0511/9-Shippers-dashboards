@@ -1,0 +1,1131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121A1A">
+  <meta name="description" content="Schneider Electric shipment and VT transaction monitoring dashboard.">
+  <title>AVM Shipment Monitoring Dashboard | Schneider Electric</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --green: #3DCD58;
+      --heritage: #009E4D;
+      --ink: #121A1A;
+      --navy: #192727;
+      --muted: #647271;
+      --line: #E1E9E7;
+      --canvas: #F3F6F6;
+      --white: #FFFFFF;
+      --red: #C83B43;
+      --red-bg: #FFF0EF;
+      --amber: #A96800;
+      --amber-bg: #FFF6E5;
+      --green-bg: #E9F8ED;
+      --shadow: 0 8px 26px rgba(18, 38, 35, .055);
+      --sans: "Nunito Sans", Inter, "Segoe UI", Arial, sans-serif;
+      --mono: "JetBrains Mono", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 14px/1.5 var(--sans);
+    }
+    button, input, select { font: inherit; }
+    button, select { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+      outline: 3px solid rgba(61, 205, 88, .58);
+      outline-offset: 2px;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      overflow: visible;
+      color: #F5FBF6;
+      background:
+        linear-gradient(rgba(61, 205, 88, .045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(61, 205, 88, .045) 1px, transparent 1px),
+        linear-gradient(110deg, #121A1A, #192727 70%, #1B312A);
+      background-size: 30px 30px, 30px 30px, auto;
+      box-shadow: 0 4px 18px rgba(10, 23, 21, .22);
+    }
+    .topbar::after {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      height: 2px;
+      content: "";
+      background: linear-gradient(90deg, transparent, var(--green), #B9FFC4, var(--green), transparent);
+      background-size: 220% 100%;
+      animation: beam 7s linear infinite;
+      opacity: .9;
+    }
+    @keyframes beam { to { background-position: -220% 0; } }
+    .header-inner {
+      width: min(1540px, 100%);
+      min-height: 82px;
+      margin: auto;
+      padding: 12px 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      min-width: 0;
+    }
+    .brand img { display: block; width: 166px; height: auto; }
+    .brand-divider { width: 1px; height: 38px; background: rgba(255,255,255,.2); }
+    .brand-title { min-width: 0; }
+    .brand-title h1 {
+      margin: 0;
+      color: #fff;
+      font-size: clamp(16px, 2vw, 21px);
+      font-weight: 800;
+      letter-spacing: -.35px;
+      line-height: 1.2;
+    }
+    .brand-title p { margin: 4px 0 0; color: #B5C5BF; font-size: 12px; }
+    .header-tools { display: flex; align-items: center; gap: 20px; }
+    .clock { min-width: 146px; text-align: right; }
+    .clock-time { display: block; color: #fff; font: 700 17px/1.3 var(--mono); letter-spacing: .3px; }
+    .clock-date { color: #B5C5BF; font-size: 11px; }
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border: 1px solid rgba(61,205,88,.35);
+      border-radius: 30px;
+      background: rgba(61,205,88,.09);
+      color: #C7F8CF;
+      white-space: nowrap;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(61,205,88,.15); }
+    .notification-wrap { position: relative; }
+    .bell-button {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255,255,255,.2);
+      border-radius: 10px;
+      background: rgba(255,255,255,.07);
+      color: white;
+    }
+    .bell-button:hover { background: rgba(255,255,255,.14); }
+    .bell-button.has-urgent { animation: ring 2.8s ease-in-out infinite; }
+    @keyframes ring { 0%, 88%, 100% { transform: rotate(0); } 90% { transform: rotate(9deg); } 93% { transform: rotate(-8deg); } 96% { transform: rotate(5deg); } }
+    .bell-icon { width: 20px; height: 20px; }
+    .bell-count {
+      position: absolute;
+      top: -6px;
+      right: -7px;
+      min-width: 19px;
+      height: 19px;
+      padding: 0 4px;
+      display: grid;
+      place-items: center;
+      border: 2px solid #17231F;
+      border-radius: 12px;
+      background: var(--red);
+      color: #fff;
+      font: 800 10px/1 var(--sans);
+    }
+    .bell-count[hidden] { display: none; }
+    .notification-panel {
+      position: absolute;
+      top: calc(100% + 13px);
+      right: 0;
+      width: min(390px, calc(100vw - 24px));
+      max-height: min(72vh, 590px);
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      box-shadow: 0 18px 48px rgba(12, 31, 26, .2);
+      color: var(--ink);
+    }
+    .notification-panel[hidden] { display: none; }
+    .notification-head { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+    .notification-head strong { display: block; font-size: 14px; }
+    .notification-head span { color: var(--muted); font-size: 11px; }
+    .notification-list { padding: 5px 8px; }
+    .notification-item {
+      display: block;
+      padding: 10px 9px;
+      border-bottom: 1px solid #EEF2F1;
+      color: inherit;
+      text-decoration: none;
+    }
+    .notification-item:hover, .notification-item:focus-visible { background: #F5FAF6; }
+    .notification-item:last-child { border-bottom: 0; }
+    .notification-item-top { display: flex; justify-content: space-between; gap: 8px; }
+    .notification-item-top strong { font: 700 12px var(--mono); color: #007A3C; }
+    .notification-item .destination { display: block; margin: 4px 0; color: #42514F; font-size: 11px; }
+    .notification-meta { color: var(--muted); font-size: 10px; }
+    .notification-more { padding: 8px 16px; color: var(--muted); font-size: 11px; }
+    .notification-all {
+      width: 100%;
+      padding: 12px;
+      border: 0;
+      border-top: 1px solid var(--line);
+      background: #F7FAF9;
+      color: #007A3C;
+      font-weight: 800;
+    }
+    .notification-all:hover { background: #EBF7EE; }
+
+    main { width: min(1540px, 100%); margin: 0 auto; padding: 26px 30px 36px; }
+    .hero {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 128px;
+      overflow: hidden;
+      padding: 23px 26px;
+      border: 1px solid #DDE8E4;
+      border-radius: 10px;
+      background: linear-gradient(105deg, #fff 0%, #fff 58%, #F2FAF3 100%);
+      box-shadow: var(--shadow);
+      animation: rise .45s ease both;
+    }
+    .hero::after {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 39%;
+      height: 100%;
+      content: "";
+      background: url("Images/port-illustration.svg") center right / contain no-repeat;
+      opacity: .20;
+      pointer-events: none;
+    }
+    .hero-copy { position: relative; z-index: 1; max-width: 690px; }
+    .eyebrow { margin-bottom: 7px; color: #008742; font-size: 10px; font-weight: 900; letter-spacing: 1.45px; text-transform: uppercase; }
+    .hero h2 { margin: 0; color: var(--navy); font-size: clamp(21px, 3vw, 29px); letter-spacing: -.6px; line-height: 1.15; }
+    .hero p { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+    .hero-mark {
+      position: relative;
+      z-index: 1;
+      width: 76px;
+      height: 76px;
+      display: grid;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 1px solid #CEEAD4;
+      border-radius: 50%;
+      background: rgba(255,255,255,.86);
+      color: #008C45;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: .3px;
+    }
+    .hero-mark::before { position: absolute; inset: 5px; border: 1px dashed #A2D8AC; border-radius: 50%; content: ""; animation: orbit 25s linear infinite; }
+    @keyframes orbit { to { transform: rotate(360deg); } }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+    .urgent-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin: 18px 0 0;
+      padding: 13px 17px;
+      border: 1px solid #F0C3C0;
+      border-left: 4px solid var(--red);
+      border-radius: 8px;
+      background: var(--red-bg);
+      color: #702328;
+      animation: rise .35s ease both;
+    }
+    .urgent-banner[hidden] { display: none; }
+    .urgent-message { display: flex; align-items: center; gap: 11px; }
+    .urgent-symbol { display: grid; width: 29px; height: 29px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #FAD9D7; color: #A52D36; font-size: 16px; font-weight: 900; }
+    .urgent-message strong { display: block; font-size: 13px; }
+    .urgent-message span { display: block; color: #8A4145; font-size: 11px; }
+    .urgent-banner button {
+      padding: 8px 12px;
+      border: 1px solid #D78382;
+      border-radius: 6px;
+      background: #fff;
+      color: #992A31;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .urgent-banner button:hover { background: #FFE5E3; }
+
+    .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 23px 1px 11px; }
+    .section-heading h2 { margin: 0; font-size: 14px; font-weight: 900; }
+    .section-heading span { color: var(--muted); font-size: 11px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+    .kpi-card {
+      position: relative;
+      min-width: 0;
+      min-height: 112px;
+      padding: 14px 14px 13px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      box-shadow: 0 3px 12px rgba(18,38,35,.035);
+      color: var(--ink);
+      text-align: left;
+      transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+      animation: rise .4s ease both;
+    }
+    .kpi-card:hover { transform: translateY(-2px); border-color: #9BD9A7; box-shadow: 0 8px 18px rgba(18,38,35,.085); }
+    .kpi-card::after { position: absolute; right: -22px; bottom: -34px; width: 90px; height: 90px; border-radius: 50%; background: var(--accent-bg, #E9F8ED); content: ""; opacity: .68; }
+    .kpi-card:nth-child(2) { animation-delay: .04s; }
+    .kpi-card:nth-child(3) { animation-delay: .08s; }
+    .kpi-card:nth-child(4) { animation-delay: .12s; }
+    .kpi-card:nth-child(5) { animation-delay: .16s; }
+    .kpi-card:nth-child(6) { animation-delay: .20s; }
+    .kpi-label { position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; color: #566562; font-size: 10px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; }
+    .kpi-icon { display: grid; width: 23px; height: 23px; place-items: center; border-radius: 7px; background: var(--accent-bg, #E9F8ED); color: var(--accent, #008C45); font-size: 12px; }
+    .kpi-value { position: relative; z-index: 1; display: block; margin-top: 8px; color: var(--navy); font: 800 27px/1.05 var(--mono); letter-spacing: -1.5px; }
+    .kpi-note { position: relative; z-index: 1; display: block; margin-top: 5px; color: #84908E; font-size: 10px; }
+    .kpi-card.pending { --accent: var(--amber); --accent-bg: var(--amber-bg); }
+    .kpi-card.urgent { --accent: var(--red); --accent-bg: var(--red-bg); }
+    .kpi-card.completed { --accent: var(--heritage); --accent-bg: var(--green-bg); }
+
+    .filter-card, .table-card {
+      margin-top: 15px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      box-shadow: var(--shadow);
+    }
+    .filter-card { padding: 15px 17px 17px; }
+    .filter-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .filter-head h2 { margin: 0; font-size: 13px; font-weight: 900; }
+    .filter-head p { margin: 0; color: var(--muted); font-size: 10px; }
+    .filter-grid { display: grid; grid-template-columns: minmax(210px, 1.55fr) repeat(3, minmax(125px, 1fr)) repeat(2, minmax(135px, .92fr)); gap: 10px; align-items: end; }
+    .field { min-width: 0; }
+    .field label { display: block; margin: 0 0 5px 1px; color: #596764; font-size: 10px; font-weight: 800; }
+    .control {
+      width: 100%;
+      height: 37px;
+      padding: 0 10px;
+      border: 1px solid #DCE5E2;
+      border-radius: 6px;
+      background-color: #fff;
+      color: var(--ink);
+      font-size: 11px;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .control:hover { border-color: #A9C6B0; }
+    .control:focus { border-color: var(--heritage); box-shadow: 0 0 0 3px rgba(61,205,88,.13); }
+    .search-control { position: relative; }
+    .search-control input { padding-left: 32px; }
+    .search-icon { position: absolute; top: 9px; left: 10px; color: #74837F; pointer-events: none; }
+    .filter-bottom { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 11px; }
+    .filter-bottom .field { width: 155px; }
+    .reset-button {
+      height: 37px;
+      padding: 0 15px;
+      border: 1px solid #CAD6D2;
+      border-radius: 6px;
+      background: #fff;
+      color: #354440;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .reset-button:hover { border-color: #92B49B; background: #F3FAF4; }
+    .filter-hint { align-self: center; margin-left: auto; color: #85908E; font-size: 10px; }
+
+    .table-card { overflow: hidden; }
+    .table-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 17px; }
+    .table-title h2 { margin: 0; font-size: 14px; font-weight: 900; }
+    .table-title p { margin: 3px 0 0; color: var(--muted); font-size: 10px; }
+    .result-count { display: inline-flex; align-items: center; gap: 6px; color: #60706C; font-size: 11px; white-space: nowrap; }
+    .result-count strong { color: #172722; font-size: 13px; }
+    .table-scroll { width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; border-top: 1px solid var(--line); }
+    table { width: 100%; min-width: 1110px; border-collapse: separate; border-spacing: 0; text-align: left; }
+    thead { background: #F7F9F8; }
+    th { height: 42px; padding: 0 11px; border-bottom: 1px solid var(--line); color: #67736F; font-size: 9px; font-weight: 900; letter-spacing: .48px; text-transform: uppercase; white-space: nowrap; }
+    th:first-child, td:first-child { padding-left: 17px; }
+    th:last-child, td:last-child { padding-right: 17px; }
+    .sort-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-size: inherit;
+      font-weight: inherit;
+      letter-spacing: inherit;
+      text-align: left;
+      text-transform: inherit;
+      white-space: nowrap;
+    }
+    .sort-button:hover { color: #00833F; }
+    .sort-indicator { color: #9AA5A1; font-size: 11px; }
+    .sort-button[aria-sort="ascending"], .sort-button[aria-sort="descending"] { color: #007A3C; }
+    .sort-button[aria-sort="ascending"] .sort-indicator, .sort-button[aria-sort="descending"] .sort-indicator { color: #007A3C; }
+    tbody tr { background: #fff; transition: background .15s; }
+    tbody tr:hover { background: #F7FBF8; }
+    tbody td { height: 53px; padding: 8px 11px; border-bottom: 1px solid #EDF1F0; color: #273532; font-size: 11px; vertical-align: middle; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr.urgent-row { background: #FFF8F7; }
+    tbody tr.urgent-row:hover { background: #FFF0EE; }
+    tbody tr.transacted-row .status-pill { color: #00773B; background: var(--green-bg); }
+    .row-number { color: #909B98; font: 10px var(--mono); }
+    .bl-link { color: #007A3C; font: 700 11px var(--mono); text-decoration: none; }
+    .bl-link:hover { text-decoration: underline; }
+    .mono { font-family: var(--mono); font-size: 10px; }
+    .date-cell { white-space: nowrap; color: #53625E; font-size: 10px; }
+    .status-pill, .alert-pill { display: inline-flex; align-items: center; gap: 5px; max-width: 220px; padding: 4px 7px; border-radius: 20px; font-size: 9px; font-weight: 800; line-height: 1.25; }
+    .status-pill { overflow: hidden; background: #F0F3F2; color: #596561; text-overflow: ellipsis; white-space: nowrap; }
+    .status-pill::before { width: 5px; height: 5px; flex: 0 0 auto; border-radius: 50%; background: currentColor; content: ""; }
+    .status-pill.pending { background: var(--amber-bg); color: #986000; }
+    .status-pill.transacted { background: var(--green-bg); color: #00773B; }
+    .alert-pill.urgent { background: var(--red-bg); color: #AB2C35; }
+    .alert-pill.pending { background: var(--amber-bg); color: #956000; }
+    .alert-pill.complete { background: var(--green-bg); color: #00773B; }
+    .alert-pill.neutral { background: #F0F3F2; color: #687571; }
+    .empty-state { padding: 52px 18px !important; color: #74817D !important; text-align: center; }
+    .empty-state strong { display: block; margin-bottom: 3px; color: #394742; font-size: 13px; }
+    .table-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 17px; border-top: 1px solid var(--line); }
+    .pagination-summary { color: #63716D; font-size: 10px; white-space: nowrap; }
+    .pagination-controls { display: flex; align-items: center; gap: 4px; }
+    .page-button {
+      min-width: 29px;
+      height: 29px;
+      padding: 0 7px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: #4C5B56;
+      font: 11px var(--mono);
+    }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    .page-button:hover:not(:disabled) { border-color: #C5D8CA; background: #F2F9F3; }
+    .page-button[aria-current="page"] { border-color: #B9E1C0; background: #EAF7ED; color: #007A3C; font-weight: 800; }
+    .page-button:disabled { color: #C0C9C6; cursor: not-allowed; }
+    .page-size { display: flex; align-items: center; gap: 7px; color: #687571; font-size: 10px; white-space: nowrap; }
+    .page-size select { width: 72px; height: 30px; padding: 0 6px; border: 1px solid #DCE5E2; border-radius: 6px; background: #fff; color: var(--ink); font-size: 10px; }
+    .footer-note { padding: 16px 4px 0; color: #83908C; font-size: 10px; text-align: center; }
+    .footer-note strong { color: #586661; }
+
+    @media (max-width: 1120px) {
+      main { padding-right: 22px; padding-left: 22px; }
+      .header-inner { padding-right: 22px; padding-left: 22px; }
+      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .filter-grid .search-field { grid-column: span 2; }
+      .hero::after { width: 34%; opacity: .14; }
+    }
+    @media (max-width: 700px) {
+      .header-inner { min-height: 70px; padding: 10px 14px; gap: 10px; }
+      .brand { gap: 10px; }
+      .brand img { width: 112px; }
+      .brand-divider { height: 31px; }
+      .brand-title h1 { font-size: 14px; }
+      .brand-title p { max-width: 220px; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+      .header-tools { gap: 10px; }
+      .clock { min-width: unset; }
+      .clock-time { font-size: 13px; }
+      .clock-date { font-size: 9px; }
+      .live-pill { gap: 5px; padding: 6px 7px; font-size: 0; }
+      .live-dot { width: 8px; height: 8px; }
+      .bell-button { width: 36px; height: 36px; }
+      main { padding: 16px 13px 26px; }
+      .hero { min-height: 116px; padding: 18px 17px; }
+      .hero-mark { width: 58px; height: 58px; font-size: 9px; }
+      .hero p { max-width: 360px; font-size: 11px; }
+      .urgent-banner { align-items: flex-start; padding: 11px; }
+      .urgent-message { align-items: flex-start; gap: 8px; }
+      .urgent-message span { line-height: 1.4; }
+      .urgent-banner button { padding: 7px 9px; font-size: 10px; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .kpi-card { min-height: 102px; padding: 11px; }
+      .kpi-label { font-size: 9px; }
+      .kpi-value { font-size: 24px; }
+      .filter-card { padding: 13px 12px; }
+      .filter-head { align-items: flex-start; flex-direction: column; gap: 3px; }
+      .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .filter-grid .search-field { grid-column: 1 / -1; }
+      .filter-bottom { gap: 9px; }
+      .filter-bottom .field { width: calc(50% - 5px); flex: 1 1 120px; }
+      .filter-hint { width: 100%; margin: 0; }
+      .table-toolbar { align-items: flex-start; padding: 12px; }
+      .result-count { align-items: flex-end; flex-direction: column; gap: 0; font-size: 9px; }
+      .table-footer { flex-wrap: wrap; padding: 11px 12px; }
+      .pagination-controls { order: 3; width: 100%; justify-content: center; }
+      .page-size { margin-left: auto; }
+      .pagination-summary { font-size: 9px; }
+    }
+    @media (max-width: 390px) {
+      .brand img { width: 86px; }
+      .brand { gap: 7px; }
+      .brand-title h1 { font-size: 12px; }
+      .brand-title p { max-width: 150px; }
+      .clock-date { display: none; }
+      .hero-mark { display: none; }
+      .urgent-banner { flex-direction: column; }
+      .urgent-banner button { align-self: flex-end; }
+      .kpi-label { letter-spacing: .15px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="header-inner">
+      <div class="brand">
+        <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAggAAABgCAYAAAB4xIp9AAACz0lEQVR42u3cQW4CMRBFQS6We+TSORNZZ4Ey4P7YdFdJbKKRNTQSforG3G4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHOfr5/u+42XyACAQBAIACARxAAACYWAg3J+UWOfK+leuT6xT9b6qrk98Fun7ARAHAkEgCAQAgSAQBIJAEAiAQGgTB1Vf6rvWeXZDS4dG1XvcFUrp+wEQCAJBIAgEgQCIA4EgEASCQAAEgkAQCAJBIAACYcaDiQJBIAgEQCAIBIEgEAQCIA7EwXNf6lUbbOIeVo5Lrvy96njfrkDYdXQVQCAIBIEgEAQCMDMQOs9QIAgEgQAIBIGwvIGnAyF9P4lfdjw5EE7+3AHEgUAQCAIBQCAIBIEgEAAaB4IpCwSB8J7nUAAEgkAQCAIBQBwIBIEgEAAEwsdt+IljfFXHE9MbY9UxwZV1Ep9L+tioWADGBsKk/wgIBIEgEACBsPklEASCQAAQB55pAACBIA4AQCCIAwAQCOIAAMSBOAAAgSAOAEAgiAMAEAjiAAB4e2iYKAAIBHEAAAKhXxzs+ine9P2srJmeT/q9JOYAIA6G/edAIAgEgQAQCIRPn4FAEAgCAaA4EDrMILGxd1qnav3E9VXXACAOBIJAACAVCJ3mIBAEAgAFgdBtDgJBIACwEAddZyEQBAIALwZC51kIBIEAwAuB0H0WieN3ne4nseFXHTEUCADiQCAIBIEAcEIgTJmHQBAIAFwMhEnz8AzC+wOh6j4FAoA4EAgCQSAA7AqEiTMRCAIBQCCIA4FwWCCctiaAOBgeBgJBIADwIBBMRSAIBACBIA7+2UBWjuKdts7KmrsC4cr1p80BQBwIBIEgEAD6BoJpCASBIBAA/gSCSQAA4gAAeBwIpgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzPMLe7dcxZBPfC0AAAAASUVORK5CYII=" alt="Schneider Electric">
+        <span class="brand-divider" aria-hidden="true"></span>
+        <div class="brand-title">
+          <h1>AVM Shipment Monitoring Dashboard</h1>
+          <p>Aegistek · STL · FLEX shipment visibility &amp; VT control</p>
+        </div>
+      </div>
+      <div class="header-tools">
+        <div class="clock" aria-label="Current local time">
+          <time class="clock-time" id="liveTime">--:--:--</time>
+          <time class="clock-date" id="liveDate">Loading local date</time>
+        </div>
+        <span class="live-pill" title="Dashboard is ready for live operations"><span class="live-dot" aria-hidden="true"></span>SE Operations Live</span>
+        <div class="notification-wrap" id="notificationWrap">
+          <button type="button" class="bell-button" id="bellButton" aria-label="Urgent shipment notifications" aria-expanded="false" aria-controls="notificationPanel" title="Show urgent shipments">
+            <svg class="bell-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 21h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <span class="bell-count" id="bellCount" hidden>0</span>
+          </button>
+          <section class="notification-panel" id="notificationPanel" aria-label="Urgent shipment notifications" hidden>
+            <div class="notification-head"><strong>Urgent VT shipments</strong><span id="notificationSubtitle">No shipments require immediate action.</span></div>
+            <div class="notification-list" id="notificationList"></div>
+            <div class="notification-more" id="notificationMore" hidden></div>
+            <button type="button" class="notification-all" id="notificationAll">View all urgent shipments</button>
+          </section>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="pageHeading">
+      <div class="hero-copy">
+        <div class="eyebrow">AVM · Multi-shipper logistics control tower</div>
+        <h2 id="pageHeading">Shipment Control Center</h2>
+        <p>Monitor Aegistek, STL, and FLEX shipments, milestones, and VT transactions.</p>
+      </div>
+      <div class="hero-mark" aria-hidden="true">SUPPLY<br>CHAIN</div>
+    </section>
+
+    <section class="urgent-banner" id="urgentBanner" aria-live="polite" hidden>
+      <div class="urgent-message">
+        <span class="urgent-symbol" aria-hidden="true">!</span>
+        <div><strong id="urgentBannerTitle">Immediate VT action required</strong><span id="urgentBannerText"></span></div>
+      </div>
+      <button type="button" id="urgentBannerButton" title="Filter the table to urgent shipments">View urgent shipments</button>
+    </section>
+
+    <section aria-labelledby="overviewHeading">
+      <div class="section-heading"><h2 id="overviewHeading">Shipment overview</h2><span>Click a card to apply its shortcut</span></div>
+      <div class="kpi-grid">
+        <button type="button" class="kpi-card" id="kpiTotal" title="Reset all filters">
+          <span class="kpi-label"><span class="kpi-icon" aria-hidden="true">▤</span>Total shipments</span><strong class="kpi-value" id="totalValue">—</strong><span class="kpi-note">Selected shippers · reset filters</span>
+        </button>
+        <button type="button" class="kpi-card" id="kpiBl" title="Reset filters and sort by BL number">
+          <span class="kpi-label"><span class="kpi-icon" aria-hidden="true">#</span>Unique BL numbers</span><strong class="kpi-value" id="blValue">—</strong><span class="kpi-note">Distinct bills of lading</span>
+        </button>
+        <button type="button" class="kpi-card" id="kpiInvoice" title="Reset filters and sort by invoice number">
+          <span class="kpi-label"><span class="kpi-icon" aria-hidden="true">▧</span>Unique invoices</span><strong class="kpi-value" id="invoiceValue">—</strong><span class="kpi-note">Distinct shipper invoices</span>
+        </button>
+        <button type="button" class="kpi-card completed" id="kpiTransacted" title="Show the number of transacted VT shipments">
+          <span class="kpi-label"><span class="kpi-icon" aria-hidden="true">✓</span>VT transacted</span><strong class="kpi-value" id="transactedValue">—</strong><span class="kpi-note">Completed VT transactions</span>
+        </button>
+        <button type="button" class="kpi-card pending" id="kpiPending" title="Filter to pending VT shipments">
+          <span class="kpi-label"><span class="kpi-icon" aria-hidden="true">◷</span>VT pending</span><strong class="kpi-value" id="pendingValue">—</strong><span class="kpi-note">Awaiting VT transaction</span>
+        </button>
+        <button type="button" class="kpi-card urgent" id="kpiUrgent" title="Filter to urgent VT shipments due within eight days">
+          <span class="kpi-label"><span class="kpi-icon" aria-hidden="true">!</span>Urgent VT · 8 days</span><strong class="kpi-value" id="urgentValue">—</strong><span class="kpi-note">Immediate VT action required</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="filter-card" aria-labelledby="filterHeading">
+      <div class="filter-head"><h2 id="filterHeading">Search &amp; filters</h2><p>Search all shipment fields · combine filters for precise results</p></div>
+      <div class="filter-grid">
+        <div class="field search-field">
+          <label for="searchInput">Search shipments</label>
+          <div class="search-control"><span class="search-icon" aria-hidden="true">⌕</span><input class="control" id="searchInput" type="search" placeholder="BL, invoice, container, consignee…" autocomplete="off"></div>
+        </div>
+        <div class="field"><label for="statusFilter">VT status</label><select class="control" id="statusFilter"><option value="">All VT Statuses</option></select></div>
+        <div class="field"><label for="weekFilter">VT week</label><select class="control" id="weekFilter"><option value="">All VT Weeks</option></select></div>
+        <div class="field"><label for="shipperFilter">Shipper</label><select class="control" id="shipperFilter"><option value="">All Shippers</option></select></div>
+        <div class="field"><label for="consigneeFilter">Consignee</label><select class="control" id="consigneeFilter"><option value="">All Consignees</option></select></div>
+        <div class="field"><label for="destinationFilter">Destination</label><select class="control" id="destinationFilter"><option value="">All Destinations</option></select></div>
+      </div>
+      <div class="filter-bottom">
+        <div class="field"><label for="etdFrom">ETD from</label><input class="control" id="etdFrom" type="date" title="Show shipments departing on or after this date"></div>
+        <div class="field"><label for="etaTo">ETA to</label><input class="control" id="etaTo" type="date" title="Show shipments arriving on or before this date"></div>
+        <button type="button" class="reset-button" id="resetButton" title="Clear search, filters, date constraints and urgent-only mode">Reset filters</button>
+        <span class="filter-hint">Date ranges use calendar dates; shipments with a missing date are retained.</span>
+      </div>
+    </section>
+
+    <section class="table-card" aria-labelledby="tableHeading">
+      <div class="table-toolbar">
+        <div class="table-title"><h2 id="tableHeading">Shipment register</h2><p>Sort by selecting any column heading</p></div>
+        <div class="result-count" aria-live="polite"><strong id="resultCount">0</strong><span>matching shipments</span></div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <caption class="sr-only">Shipment records with bill of lading, container, consignee, destination, invoice, dates, VT status and alert details.</caption>
+          <thead><tr id="tableHeadRow"></tr></thead>
+          <tbody id="shipmentRows" aria-live="polite"></tbody>
+        </table>
+      </div>
+      <div class="table-footer">
+        <div class="pagination-summary" id="paginationSummary" aria-live="polite">No records</div>
+        <nav class="pagination-controls" id="paginationControls" aria-label="Shipment table pages"></nav>
+        <label class="page-size" for="pageSize">Rows per page
+          <select id="pageSize" title="Choose the number of shipments displayed per page">
+            <option value="25">25</option><option value="50" selected>50</option><option value="100">100</option><option value="200">200</option><option value="all">All</option>
+          </select>
+        </label>
+      </div>
+    </section>
+    <p class="footer-note"><strong>Schneider Electric · AVM Shipment Monitoring</strong> &nbsp;|&nbsp; Shipment data is displayed locally in this browser.</p>
+  </main>
+
+  <script>
+    const EMBEDDED_DATA = [
+    {
+        "bl_no": "DEMO-BL-001",
+        "invoice_no": "INV-DEMO-001",
+        "container_no": "DEMO-CONT-001",
+        "shipper": "Demo Shipper A",
+        "consignee": "Demo Consignee A",
+        "destination": "DEMO COUNTRY (DEMO PORT)",
+        "etd": "2026-12-02",
+        "atd": "",
+        "eta": "2026-12-03",
+        "ata": "",
+        "vt_status": "FOR VT",
+        "vt_date": "",
+        "work_week": "WW49",
+        "mode_of_shipment": "SEA-FCL",
+        "po": "DEMO-PO-001",
+        "shipment_no": "DEMO-SHIP-001",
+        "carrier": "Demo Carrier",
+        "origin_country": "Demo Origin",
+        "origin_port": "Demo Origin Port",
+        "remarks": ""
+    },
+    {
+        "bl_no": "DEMO-BL-002",
+        "invoice_no": "INV-DEMO-002",
+        "container_no": "DEMO-CONT-002",
+        "shipper": "Demo Shipper B",
+        "consignee": "Demo Consignee B",
+        "destination": "DEMO COUNTRY (DEMO PORT 2)",
+        "etd": "2026-12-04",
+        "atd": "",
+        "eta": "2026-12-11",
+        "ata": "",
+        "vt_status": "TRANSACTED",
+        "vt_date": "2026-12-02",
+        "work_week": "WW50",
+        "mode_of_shipment": "AIR",
+        "po": "DEMO-PO-002",
+        "shipment_no": "DEMO-SHIP-002",
+        "carrier": "Demo Carrier",
+        "origin_country": "Demo Origin",
+        "origin_port": "Demo Origin Port",
+        "remarks": ""
+    },
+    {
+        "bl_no": "DEMO-BL-003",
+        "invoice_no": "INV-DEMO-003",
+        "container_no": "DEMO-CONT-003",
+        "shipper": "Demo Shipper C",
+        "consignee": "Demo Consignee C",
+        "destination": "DEMO COUNTRY",
+        "etd": "",
+        "atd": "",
+        "eta": "",
+        "ata": "",
+        "vt_status": "PENDING",
+        "vt_date": "",
+        "work_week": "WW1",
+        "mode_of_shipment": "TRUCK",
+        "po": "DEMO-PO-003",
+        "shipment_no": "DEMO-SHIP-003",
+        "carrier": "",
+        "origin_country": "",
+        "origin_port": "",
+        "remarks": "Synthetic demonstration record"
+    }
+];
+
+    (function () {
+      "use strict";
+      const $ = (selector) => document.querySelector(selector);
+      const fields = ["bl_no", "container_no", "shipper", "consignee", "destination", "invoice_no", "etd", "atd", "eta", "ata", "vt_status", "vt_date"];
+      const columns = [
+        { key: "row", label: "#", sortable: false },
+        { key: "bl_no", label: "BL number" },
+        { key: "container_no", label: "Container number" },
+        { key: "shipper", label: "Shipper" },
+        { key: "consignee", label: "Consignee" },
+        { key: "destination", label: "Destination" },
+        { key: "invoice_no", label: "Shipper invoice" },
+        { key: "etd", label: "ETD" },
+        { key: "atd", label: "ATD" },
+        { key: "eta", label: "ETA" },
+        { key: "ata", label: "ATA" },
+        { key: "vt_status", label: "VT status" },
+        { key: "vt_date", label: "VT date" },
+        { key: "alert", label: "Alert / action" }
+      ];
+      let shipments = [];
+      let currentPage = 1;
+      let pageSize = 50;
+      let sortKey = "eta";
+      let sortDirection = "asc";
+      let urgentOnly = false;
+      let pendingOnly = false;
+      let transactedOnly = false;
+      let loadError = "";
+      const todayAtStart = () => {
+        const now = new Date();
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      };
+      const dateKey = (date) => date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+      const todayKey = () => dateKey(todayAtStart());
+      const cleanValue = (value) => value === null || value === undefined ? "" : String(value).trim();
+      const normalizedStatus = (value) => cleanValue(value) || "PENDING";
+      const isoDate = (value) => {
+        const text = cleanValue(value);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return "";
+        const parts = text.split("-").map(Number);
+        const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+        return date.getUTCFullYear() === parts[0] && date.getUTCMonth() === parts[1] - 1 && date.getUTCDate() === parts[2] ? text : "";
+      };
+      const isTransacted = (shipment) => {
+        const status = normalizedStatus(shipment.vt_status);
+        if (/\b(?:pending|not\s+transacted|not\s+complete|incomplete|uncompleted|unprocessed)\b/i.test(status)) return false;
+        return /\b(?:transacted|complete|completed|processed)\b/i.test(status);
+      };
+      const etaDays = (value) => {
+        const eta = isoDate(value);
+        if (!eta) return null;
+        const today = todayKey();
+        const [year, month, day] = eta.split("-").map(Number);
+        const [ty, tm, td] = today.split("-").map(Number);
+        return Math.round((Date.UTC(year, month - 1, day) - Date.UTC(ty, tm - 1, td)) / 86400000);
+      };
+      const isUrgent = (shipment) => {
+        if (isTransacted(shipment)) return false;
+        const days = etaDays(shipment.eta);
+        return days !== null && days >= 0 && days <= 8;
+      };
+      const dateDisplay = (value) => {
+        const iso = isoDate(value);
+        if (!iso) return "—";
+        const [year, month, day] = iso.split("-").map(Number);
+        const monthName = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][month - 1];
+        return String(day).padStart(2, "0") + " " + monthName + " " + year;
+      };
+      const displayValue = (value) => cleanValue(value) || "—";
+      const weekNumber = (dateText) => {
+        const iso = isoDate(dateText);
+        if (!iso) return null;
+        const [year, month, day] = iso.split("-").map(Number);
+        const date = new Date(Date.UTC(year, month - 1, day));
+        date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
+        const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+        return Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+      };
+      const shipmentWeek = (shipment) => {
+        const match = (normalizedStatus(shipment.vt_status) + " " + cleanValue(shipment.work_week)).match(/\b(?:WEEK|WW)\s*0*(\d{1,2})\b/i);
+        if (match) {
+          const week = Number(match[1]);
+          if (week >= 1 && week <= 53) return week;
+        }
+        return isTransacted(shipment) ? weekNumber(shipment.vt_date) : null;
+      };
+      const textNode = (tag, text, className) => {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        if (className) node.className = className;
+        return node;
+      };
+      const populateSelect = (select, placeholder, values) => {
+        select.replaceChildren(new Option(placeholder, ""));
+        values.forEach((value) => select.add(new Option(value, value)));
+      };
+      const setClock = () => {
+        const now = new Date();
+        $("#liveTime").textContent = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(now);
+        $("#liveDate").textContent = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "2-digit", month: "short", year: "numeric" }).format(now);
+      };
+      const setOptions = () => {
+        const statuses = Array.from(new Set(shipments.filter((s) => !isTransacted(s)).map((s) => normalizedStatus(s.vt_status)))).sort((a, b) => a.localeCompare(b));
+        const shippers = Array.from(new Set(shipments.map((s) => cleanValue(s.shipper)).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+        const consignees = Array.from(new Set(shipments.map((s) => cleanValue(s.consignee)).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+        const destinations = Array.from(new Set(shipments.map((s) => cleanValue(s.destination)).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+        populateSelect($("#statusFilter"), "All VT Statuses", statuses);
+        populateSelect($("#weekFilter"), "All VT Weeks", Array.from({ length: 53 }, (_, index) => "Week " + (index + 1)));
+        $("#weekFilter").querySelectorAll("option").forEach((option, index) => { if (index > 0) option.value = String(index); });
+        populateSelect($("#shipperFilter"), "All Shippers", shippers);
+        populateSelect($("#consigneeFilter"), "All Consignees", consignees);
+        populateSelect($("#destinationFilter"), "All Destinations", destinations);
+      };
+      const getFilterValues = () => ({
+        search: $("#searchInput").value.trim().toLocaleLowerCase(),
+        status: $("#statusFilter").value,
+        week: $("#weekFilter").value,
+        shipper: $("#shipperFilter").value,
+        consignee: $("#consigneeFilter").value,
+        destination: $("#destinationFilter").value,
+        etdFrom: $("#etdFrom").value,
+        etaTo: $("#etaTo").value
+      });
+      const filteredShipments = () => {
+        const filter = getFilterValues();
+        return shipments.map((shipment, index) => ({ shipment, index })).filter(({ shipment }) => {
+          if (filter.search) {
+            const searchable = Object.values(shipment).concat(
+              ["recorded_date", "received_date", "etd", "atd", "eta", "ata", "vt_date"].map((field) => dateDisplay(shipment[field]))
+            );
+            if (!searchable.some((value) => cleanValue(value).toLocaleLowerCase().includes(filter.search))) return false;
+          }
+          if (filter.status && normalizedStatus(shipment.vt_status) !== filter.status) return false;
+          if (filter.week && String(shipmentWeek(shipment) || "") !== filter.week) return false;
+          if (filter.shipper && cleanValue(shipment.shipper) !== filter.shipper) return false;
+          if (filter.consignee && cleanValue(shipment.consignee) !== filter.consignee) return false;
+          if (filter.destination && cleanValue(shipment.destination) !== filter.destination) return false;
+          const etd = isoDate(shipment.etd);
+          if (filter.etdFrom && etd && etd < filter.etdFrom) return false;
+          const eta = isoDate(shipment.eta);
+          if (filter.etaTo && eta && eta > filter.etaTo) return false;
+          if (pendingOnly && isTransacted(shipment)) return false;
+          if (transactedOnly && !isTransacted(shipment)) return false;
+          if (urgentOnly && !isUrgent(shipment)) return false;
+          return true;
+        });
+      };
+      const alertDetails = (shipment) => {
+        if (isTransacted(shipment)) return { label: "VT transacted", kind: "complete", value: "VT transacted" };
+        const days = etaDays(shipment.eta);
+        if (days === null) return { label: "Pending · ETA unavailable", kind: "pending", value: "Pending" };
+        if (days < 0) return { label: "Past ETA (" + Math.abs(days) + "d ago)", kind: "pending", value: "Past ETA (" + Math.abs(days) + "d ago)" };
+        if (days === 0) return { label: "Due Today", kind: isUrgent(shipment) ? "urgent" : "pending", value: "Due Today" };
+        if (isUrgent(shipment)) return { label: "In " + days + "d", kind: "urgent", value: "In " + days + "d" };
+        return { label: "Pending (ETA in " + days + "d)", kind: "pending", value: "Pending (ETA in " + days + "d)" };
+      };
+      const sortValue = (shipment, key) => {
+        if (key === "alert") return alertDetails(shipment).value;
+        if (key === "vt_status") return normalizedStatus(shipment.vt_status);
+        return cleanValue(shipment[key]);
+      };
+      const renderHead = () => {
+        const row = $("#tableHeadRow");
+        row.replaceChildren();
+        columns.forEach((column) => {
+          const th = document.createElement("th");
+          if (column.sortable === false) {
+            th.textContent = column.label;
+          } else {
+            th.setAttribute("aria-sort", sortKey === column.key ? (sortDirection === "asc" ? "ascending" : "descending") : "none");
+            const button = textNode("button", column.label, "sort-button");
+            button.type = "button";
+            button.dataset.sort = column.key;
+            button.title = "Sort by " + column.label + (sortKey === column.key ? (sortDirection === "asc" ? " descending" : " ascending") : " ascending");
+            const indicator = textNode("span", sortKey === column.key ? (sortDirection === "asc" ? "↑" : "↓") : "↕", "sort-indicator");
+            indicator.setAttribute("aria-hidden", "true");
+            button.append(indicator);
+            button.addEventListener("click", () => {
+              if (sortKey === column.key) sortDirection = sortDirection === "asc" ? "desc" : "asc";
+              else { sortKey = column.key; sortDirection = "asc"; }
+              currentPage = 1;
+              render();
+            });
+            th.append(button);
+          }
+          row.append(th);
+        });
+      };
+      const makeCell = (row, value, className) => {
+        const td = document.createElement("td");
+        if (className) td.className = className;
+        td.textContent = value;
+        row.append(td);
+        return td;
+      };
+      const renderRows = (records, startOffset) => {
+        const tbody = $("#shipmentRows");
+        tbody.replaceChildren();
+        if (!records.length) {
+          const row = document.createElement("tr");
+          const cell = document.createElement("td");
+          cell.colSpan = columns.length;
+          cell.className = "empty-state";
+          const title = textNode("strong", loadError ? "Shipment data could not be loaded" : "No shipments match these filters");
+          const detail = document.createElement("span");
+          detail.textContent = loadError || (shipments.length ? "Try adjusting or resetting your filters." : "Import the AVM workbook with update_dashboard.py, or add records to EMBEDDED_DATA.");
+          cell.append(title, detail);
+          row.append(cell);
+          tbody.append(row);
+          return;
+        }
+        records.forEach(({ shipment }, offset) => {
+          const row = document.createElement("tr");
+          if (isUrgent(shipment)) row.classList.add("urgent-row");
+          if (isTransacted(shipment)) row.classList.add("transacted-row");
+          makeCell(row, String(startOffset + offset + 1), "row-number");
+          const blCell = document.createElement("td");
+          if (cleanValue(shipment.bl_no)) {
+            const link = textNode("a", cleanValue(shipment.bl_no), "bl-link");
+            link.href = "#shipment-" + encodeURIComponent(cleanValue(shipment.bl_no));
+            link.title = "Search for BL " + cleanValue(shipment.bl_no);
+            link.addEventListener("click", (event) => {
+              event.preventDefault();
+              $("#searchInput").value = cleanValue(shipment.bl_no);
+              currentPage = 1;
+              render();
+              $("#searchInput").focus();
+            });
+            blCell.append(link);
+          } else blCell.textContent = "—";
+          row.append(blCell);
+          makeCell(row, displayValue(shipment.container_no), "mono");
+          makeCell(row, displayValue(shipment.shipper));
+          makeCell(row, displayValue(shipment.consignee));
+          makeCell(row, displayValue(shipment.destination));
+          makeCell(row, displayValue(shipment.invoice_no), "mono");
+          makeCell(row, dateDisplay(shipment.etd), "date-cell");
+          makeCell(row, dateDisplay(shipment.atd), "date-cell");
+          makeCell(row, dateDisplay(shipment.eta), "date-cell");
+          makeCell(row, dateDisplay(shipment.ata), "date-cell");
+          const statusCell = document.createElement("td");
+          const status = textNode("span", normalizedStatus(shipment.vt_status), "status-pill " + (isTransacted(shipment) ? "transacted" : "pending"));
+          status.title = normalizedStatus(shipment.vt_status);
+          statusCell.append(status);
+          row.append(statusCell);
+          makeCell(row, dateDisplay(shipment.vt_date), "date-cell");
+          const actionCell = document.createElement("td");
+          const action = alertDetails(shipment);
+          const badge = textNode("span", action.label, "alert-pill " + action.kind);
+          badge.title = cleanValue(shipment.vt_date) ? "VT date: " + dateDisplay(shipment.vt_date) : action.label;
+          actionCell.append(badge);
+          row.append(actionCell);
+          $("#shipmentRows").append(row);
+        });
+      };
+      const makePageButton = (label, title, page, disabled, current) => {
+        const button = textNode("button", label, "page-button");
+        button.type = "button";
+        button.title = title;
+        button.setAttribute("aria-label", title);
+        button.disabled = disabled;
+        if (current) button.setAttribute("aria-current", "page");
+        button.addEventListener("click", () => {
+          if (page < 1 || page > totalPages()) return;
+          currentPage = page;
+          render();
+          $("#tableHeading").scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+        $("#paginationControls").append(button);
+      };
+      const totalPages = () => {
+        const count = filteredShipments().length;
+        return Math.max(1, pageSize === Infinity ? 1 : Math.ceil(count / pageSize));
+      };
+      const renderPagination = (count, start, end) => {
+        $("#paginationSummary").textContent = count ? "Showing " + (start + 1) + "–" + end + " of " + count : "No records";
+        const controls = $("#paginationControls");
+        controls.replaceChildren();
+        const pages = totalPages();
+        makePageButton("«", "First page", 1, currentPage <= 1 || count === 0, false);
+        makePageButton("‹", "Previous page", currentPage - 1, currentPage <= 1 || count === 0, false);
+        const first = Math.max(1, Math.min(currentPage - 2, pages - 4));
+        const last = Math.min(pages, Math.max(5, currentPage + 2));
+        for (let page = first; page <= last; page++) makePageButton(String(page), "Page " + page, page, count === 0, page === currentPage);
+        makePageButton("›", "Next page", currentPage + 1, currentPage >= pages || count === 0, false);
+        makePageButton("»", "Last page", pages, currentPage >= pages || count === 0, false);
+      };
+      const updateKPIs = () => {
+        const pending = shipments.filter((shipment) => !isTransacted(shipment));
+        $("#totalValue").textContent = String(shipments.length);
+        $("#blValue").textContent = String(new Set(shipments.map((shipment) => cleanValue(shipment.bl_no)).filter(Boolean)).size);
+        $("#invoiceValue").textContent = String(new Set(shipments.map((shipment) => cleanValue(shipment.invoice_no)).filter(Boolean)).size);
+        $("#transactedValue").textContent = String(shipments.filter(isTransacted).length);
+        $("#pendingValue").textContent = String(pending.length);
+        $("#urgentValue").textContent = String(pending.filter(isUrgent).length);
+      };
+      const updateUrgentUI = () => {
+        const urgent = shipments.filter(isUrgent);
+        const count = urgent.length;
+        $("#urgentBanner").hidden = !count;
+        $("#bellCount").hidden = !count;
+        $("#bellCount").textContent = String(count > 99 ? "99+" : count);
+        $("#bellButton").classList.toggle("has-urgent", count > 0);
+        $("#bellButton").setAttribute("aria-label", count ? count + " urgent shipment notifications" : "No urgent shipment notifications");
+        $("#bellButton").title = count ? count + " urgent shipment" + (count === 1 ? "" : "s") : "No urgent shipments";
+        $("#urgentBannerTitle").textContent = count + " shipment" + (count === 1 ? "" : "s") + " require immediate VT action";
+        $("#urgentBannerText").textContent = "Pending shipments with an ETA today or within the next eight calendar days.";
+        const sorted = urgent.slice().sort((a, b) => cleanValue(a.eta).localeCompare(cleanValue(b.eta))).slice(0, 15);
+        const list = $("#notificationList");
+        list.replaceChildren();
+        sorted.forEach((shipment) => {
+          const link = document.createElement("a");
+          link.className = "notification-item";
+          link.href = "#shipment-" + encodeURIComponent(cleanValue(shipment.bl_no));
+          link.addEventListener("click", (event) => {
+            event.preventDefault();
+            $("#searchInput").value = cleanValue(shipment.bl_no);
+            urgentOnly = false;
+            currentPage = 1;
+            closeNotifications();
+            render();
+            $("#searchInput").focus();
+          });
+          const top = document.createElement("span");
+          top.className = "notification-item-top";
+          top.append(textNode("strong", "BL " + displayValue(shipment.bl_no)), textNode("span", alertDetails(shipment).label, "alert-pill urgent"));
+          const destination = textNode("span", displayValue(shipment.destination), "destination");
+          const meta = textNode("span", "Invoice " + displayValue(shipment.invoice_no) + " · ETA " + dateDisplay(shipment.eta) + " · " + normalizedStatus(shipment.vt_status), "notification-meta");
+          link.append(top, destination, meta);
+          list.append(link);
+        });
+        const extra = count - sorted.length;
+        $("#notificationMore").hidden = extra <= 0;
+        $("#notificationMore").textContent = extra > 0 ? extra + " more urgent shipment" + (extra === 1 ? "" : "s") + " not shown" : "";
+        $("#notificationSubtitle").textContent = count ? count + " shipment" + (count === 1 ? "" : "s") + " due within eight days" : "No shipments require immediate action.";
+        $("#notificationAll").disabled = !count;
+        $("#notificationAll").title = count ? "Filter to all urgent shipments" : "There are no urgent shipments";
+      };
+      const render = () => {
+        const all = filteredShipments();
+        all.sort((a, b) => {
+          const first = sortValue(a.shipment, sortKey);
+          const second = sortValue(b.shipment, sortKey);
+          const comparison = first.localeCompare(second, undefined, { numeric: true, sensitivity: "base" });
+          return (sortDirection === "asc" ? comparison : -comparison) || a.index - b.index;
+        });
+        const pages = totalPages();
+        currentPage = Math.max(1, Math.min(currentPage, pages));
+        const start = pageSize === Infinity ? 0 : (currentPage - 1) * pageSize;
+        const visible = pageSize === Infinity ? all : all.slice(start, start + pageSize);
+        $("#resultCount").textContent = String(all.length);
+        renderHead();
+        renderRows(visible, start);
+        renderPagination(all.length, start, Math.min(start + visible.length, all.length));
+      };
+      const resetFilters = () => {
+        $("#searchInput").value = "";
+        $("#statusFilter").value = "";
+        $("#weekFilter").value = "";
+        $("#shipperFilter").value = "";
+        $("#consigneeFilter").value = "";
+        $("#destinationFilter").value = "";
+        $("#etdFrom").value = "";
+        $("#etaTo").value = "";
+        urgentOnly = false;
+        pendingOnly = false;
+        transactedOnly = false;
+        currentPage = 1;
+        render();
+      };
+      const closeNotifications = () => {
+        $("#notificationPanel").hidden = true;
+        $("#bellButton").setAttribute("aria-expanded", "false");
+      };
+      const bindControls = () => {
+        ["searchInput", "statusFilter", "weekFilter", "shipperFilter", "consigneeFilter", "destinationFilter", "etdFrom", "etaTo"].forEach((id) => {
+          $("#" + id).addEventListener(id === "searchInput" ? "input" : "change", () => { currentPage = 1; render(); });
+        });
+        $("#resetButton").addEventListener("click", resetFilters);
+        $("#kpiTotal").addEventListener("click", resetFilters);
+        $("#kpiBl").addEventListener("click", () => { resetFilters(); sortKey = "bl_no"; sortDirection = "asc"; render(); });
+        $("#kpiInvoice").addEventListener("click", () => { resetFilters(); sortKey = "invoice_no"; sortDirection = "asc"; render(); });
+        $("#kpiTransacted").addEventListener("click", () => { resetFilters(); transactedOnly = true; currentPage = 1; render(); });
+        $("#kpiPending").addEventListener("click", () => { resetFilters(); pendingOnly = true; currentPage = 1; render(); });
+        $("#kpiUrgent").addEventListener("click", () => { resetFilters(); urgentOnly = true; currentPage = 1; render(); });
+        $("#urgentBannerButton").addEventListener("click", () => { resetFilters(); urgentOnly = true; currentPage = 1; render(); $("#tableHeading").scrollIntoView({ behavior: "smooth", block: "start" }); });
+        $("#notificationAll").addEventListener("click", () => { resetFilters(); urgentOnly = true; closeNotifications(); render(); $("#tableHeading").scrollIntoView({ behavior: "smooth", block: "start" }); });
+        $("#bellButton").addEventListener("click", () => {
+          const open = $("#bellButton").getAttribute("aria-expanded") === "true";
+          $("#notificationPanel").hidden = open;
+          $("#bellButton").setAttribute("aria-expanded", String(!open));
+        });
+        document.addEventListener("click", (event) => { if (!$("#notificationWrap").contains(event.target)) closeNotifications(); });
+        document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeNotifications(); });
+        $("#pageSize").addEventListener("change", (event) => {
+          pageSize = event.target.value === "all" ? Infinity : Number(event.target.value);
+          currentPage = 1;
+          render();
+        });
+      };
+      const normalizeRecord = (record) => {
+        if (!record || typeof record !== "object" || Array.isArray(record)) return null;
+        const normalized = {};
+        Object.keys(record).forEach((key) => { normalized[key] = cleanValue(record[key]); });
+        fields.forEach((field) => { if (!(field in normalized)) normalized[field] = ""; });
+        if (!normalized.bl_no && !normalized.invoice_no && !normalized.container_no && !Object.values(normalized).some(Boolean)) return null;
+        return normalized;
+      };
+      const loadData = async () => {
+        if (Array.isArray(EMBEDDED_DATA) && EMBEDDED_DATA.length) return EMBEDDED_DATA;
+        try {
+          const response = await fetch("data.json", { cache: "no-store" });
+          if (!response.ok) throw new Error("data.json returned HTTP " + response.status);
+          const data = await response.json();
+          if (!Array.isArray(data)) throw new Error("data.json must contain a JSON array.");
+          return data;
+        } catch (error) {
+          if (location.protocol === "file:") return [];
+          loadError = "Add shipment records to EMBEDDED_DATA or provide a valid data.json file. " + error.message;
+          return [];
+        }
+      };
+      const start = async () => {
+        setClock();
+        let lastDate = todayKey();
+        window.setInterval(() => {
+          setClock();
+          const currentDate = todayKey();
+          if (currentDate !== lastDate) {
+            lastDate = currentDate;
+            updateKPIs();
+            updateUrgentUI();
+            render();
+          }
+        }, 1000);
+        bindControls();
+        renderHead();
+        const data = await loadData();
+        shipments = data.map(normalizeRecord).filter(Boolean);
+        setOptions();
+        updateKPIs();
+        updateUrgentUI();
+        render();
+      };
+      start();
+    }());
+  </script>
+</body>
+</html>
