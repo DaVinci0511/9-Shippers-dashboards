@@ -1,0 +1,63 @@
+name: Dashboard checks
+
+on:
+  push:
+    paths:
+      - "index.html"
+      - "data.json"
+      - "update_dashboard.py"
+      - ".github/workflows/dashboard-checks.yml"
+  pull_request:
+    paths:
+      - "index.html"
+      - "data.json"
+      - "update_dashboard.py"
+      - ".github/workflows/dashboard-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out dashboard
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Validate importer and embedded shipment data
+        run: |
+          python -m py_compile update_dashboard.py
+          python - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          html = Path("index.html").read_text(encoding="utf-8")
+          match = re.search(r"\bconst\s+EMBEDDED_DATA\s*=", html)
+          if not match:
+              raise SystemExit("Missing const EMBEDDED_DATA declaration.")
+          start = match.end()
+          while start < len(html) and html[start].isspace():
+              start += 1
+          if start >= len(html) or html[start] != "[":
+              raise SystemExit("EMBEDDED_DATA must be initialized with an array.")
+          records, _ = json.JSONDecoder().raw_decode(html[start:])
+          if not isinstance(records, list):
+              raise SystemExit("EMBEDDED_DATA must be a JSON array.")
+
+          required = {
+              "bl_no", "invoice_no", "container_no", "shipper", "consignee",
+              "destination", "etd", "eta", "vt_status", "vt_date",
+          }
+          for number, record in enumerate(records, start=1):
+              if not isinstance(record, dict) or not required.issubset(record):
+                  raise SystemExit(f"Shipment record {number} is missing required fields.")
+
+          print(f"Validated {len(records)} embedded shipment records.")
+          PY
